@@ -72,15 +72,15 @@ input:not([type="checkbox"]), textarea {
 }
 .card.todo { --card-color: #9aa933; }
 .card:hover { background: var(--hover); }
-.card-top { display: flex; align-items: center; justify-content: space-between; }
-.date, .meta { color: var(--muted); font-size: 11px; }
+.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.meta { color: var(--muted); font-size: 11px; }
 .meta { margin: 8px 0 0; }
 .meta.late { color: var(--warning); }
-.pin { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; }
+.pin { flex: none; margin-top: 5px; width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; }
 .pin.pinned { background: #d5b461; border-color: var(--warning); }
-.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .tags button { border: 0; border-radius: 3px; color: var(--card-color); padding: 3px 5px; font-size: 10px; text-transform: uppercase; }
-.card h3 { font-weight: 400; font-size: 14px; line-height: 1.55; margin: 8px 0 4px; }
+.card h3 { font-weight: 400; font-size: 14px; line-height: 1.55; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .note {
     margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; overflow: hidden;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
@@ -152,13 +152,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
 .ascii button:is(.primary, [type="submit"]) { background: #000; border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .ascii button:is(.primary, [type="submit"]):hover:not(:disabled) { background: var(--accent); color: #000; }
 /* Cards: the date sits in the top border. */
-.ascii .card { --card-color: var(--line); position: relative; margin: 10px 0 12px; padding-top: 16px; }
+.ascii .card { --card-color: var(--line); position: relative; margin: 0 0 12px; }
 .ascii .card.todo { --card-color: var(--warning); }
-.ascii .card-top { justify-content: flex-end; }
-.ascii .date {
-    position: absolute; top: -.75em; left: 9px; max-width: calc(100% - 18px); padding: 0 6px; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap; background: #000; color: var(--muted); line-height: 1.5;
-}
 .ascii .tags button { padding: 0; color: var(--info); text-transform: none; }
 .ascii .pin.pinned { background: var(--warning); }
 .ascii .editor { border-color: var(--info); }
@@ -810,7 +805,6 @@ function button(text, className, action) {
     return made;
 }
 const say = message => { el("notice").textContent = message; };
-const when = iso => new Date(iso).toLocaleString(undefined, {month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit"});
 const showDay = day => new Date(`${day}T00:00`).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"});
 const kilobytes = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
@@ -886,7 +880,7 @@ function renderCard(card) {
     pin.setAttribute("aria-label", pin.title);
     pin.setAttribute("aria-pressed", card.pinned);
     pin.onclick = act(pin, () => editCard(card, {pinned: !card.pinned}));
-    top.append(node("span", when(card.created_at), "date"), pin);
+    top.append(node("h3", card.title), pin);
     article.append(top);
 
     if (card.tags.length) {
@@ -898,7 +892,6 @@ function renderCard(card) {
         })));
         article.append(tags);
     }
-    article.append(node("h3", card.title));
     if (card.body.trim() && card.body.trim() !== card.title) article.append(node("p", card.body, "note"));
     if (card.documents.length) {
         const list = node("div", undefined, "docs");
@@ -1105,27 +1098,34 @@ function quickCard(text) {
     return fields;
 }
 
+// Saving can take a moment in OneDrive, so the box is cleared at once and stays free for the
+// next card. A line that couldn't be saved goes back in the box, or is shown below it.
+let saving = 0, connecting = false, unsaved = [];
 el("quick-add").onsubmit = async event => {
     event.preventDefault();
-    const field = event.target.elements.text, submit = event.target.querySelector("button");
-    if (!field.value.trim() || submit.disabled) return;
-    submit.disabled = true;
+    const field = event.target.elements.text, hint = el("quick-hint"), text = field.value;
+    if (!text.trim() || connecting) return;
+    const tell = (message, kind) => { hint.textContent = message; hint.className = kind; };
+    if (!saving) unsaved = [];
+    saving++;
+    connecting = !handle;  // Only one question about the folder at a time.
+    field.value = "";
+    field.focus();
+    if (!unsaved.length) tell("Saving…", "");
     try {
-        const {created, card} = await addCard(quickCard(field.value));
-        el("quick-hint").textContent = created
+        const {created, card} = await addCard(quickCard(text));
+        if (!unsaved.length) tell(created
             ? `Saved as a ${card.todo ? "to-do" : "note"}: ${card.title}${card.due_at ? ", due " + showDay(card.due_at) : ""}`
-            : `You already have that card: ${card.title}`;
-        el("quick-hint").className = created ? "ok" : "warn";
-        field.value = "";
+            : `You already have that card: ${card.title}`, created ? "ok" : "warn");
         if (!shown[view](card)) view = "all";
         render();
     } catch (error) {
-        el("quick-hint").textContent = error.message;
-        el("quick-hint").className = "warn";
-    }
-    finally {
-        submit.disabled = false;
-        field.focus();
+        if (field.value) unsaved.push(text);
+        else field.value = text;
+        tell(error.message + (unsaved.length ? ` Still to add: ${unsaved.join(" | ")}` : ""), "warn");
+    } finally {
+        saving--;
+        connecting = false;
     }
 };
 
@@ -1149,7 +1149,7 @@ async function refresh() {
 window.addEventListener("focus", refresh);
 document.addEventListener("visibilitychange", refresh);
 window.addEventListener("beforeunload", event => {
-    if (document.querySelector("dialog.editor")?.changed()) event.preventDefault();
+    if (saving || document.querySelector("dialog.editor")?.changed()) event.preventDefault();
 });
 setInterval(renderDue, 60000);
 
