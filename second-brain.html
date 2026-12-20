@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- No internet access: only this page and the data file next to it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-<title>Second Brain</title>
+<title>Manaʻo</title>
 <style>
 :root {
     color-scheme: dark;
@@ -117,7 +117,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
 </head>
 <body>
 <main>
-    <h1>Second Brain</h1>
+    <h1>Manaʻo</h1>
     <div id="file-bar" hidden><p></p></div>
     <p id="notice" role="alert"></p>
     <p id="due-line" hidden></p>
@@ -342,7 +342,7 @@ function dueDay(value) {
 
 function checked(raw) {
     if (raw?.app !== "second-brain" || typeof raw.id !== "string" || !Array.isArray(raw.cards)) {
-        throw new Error("That isn't a Second Brain data file.");
+        throw new Error("That isn't a Manaʻo data file.");
     }
     if (raw.version > 2) throw new Error("That data file was made by a newer version of this page.");
     const cards = raw.cards.map(c => {
@@ -363,7 +363,7 @@ function decode(text) {
     const inside = text.match(/^\s*secondBrainData\(([\s\S]*)\)\s*;?\s*$/);
     let raw;
     try { raw = JSON.parse(inside ? inside[1] : text); }
-    catch { throw new Error("That isn't a Second Brain data file, or it is damaged. Nothing was changed."); }
+    catch { throw new Error("That isn't a Manaʻo data file, or it is damaged. Nothing was changed."); }
     return checked(raw);
 }
 
@@ -438,7 +438,7 @@ const remember = file => store("readwrite", s => s.put(file, location.pathname))
 
 /* ---------- Connecting ---------- */
 
-const pickerTypes = [{description: "Second Brain data", accept: {"application/json": [".json"]}}];
+const pickerTypes = [{description: "Manaʻo data", accept: {"application/json": [".json"]}}];
 const canSave = typeof window.showOpenFilePicker === "function";
 
 async function permitted(target) {

@@ -43,3 +43,7 @@ If your browser or workplace blocks access to whole folders, use **Data file onl
 ## Contributing
 
 `.gitignore` blocks everything except the files listed in it, so your own cards and documents can't be committed by accident.
+
+## License
+
+[MIT](LICENSE)

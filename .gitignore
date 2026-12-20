@@ -1,5 +1,6 @@
 # Cards and documents are personal. Everything is ignored unless it is listed here.
 /*
 !/.gitignore
+!/LICENSE
 !/README.md
 !/second-brain.html
