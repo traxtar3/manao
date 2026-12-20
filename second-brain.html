@@ -23,7 +23,7 @@ body {
 main { border-top: 2px solid var(--cobalt); padding: 22px 24px; }
 h1 { font-size: 24px; letter-spacing: -.02em; line-height: 1.2; margin: 0; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-#look { background: transparent; color: var(--muted); font-size: 12px; padding: 4px 12px; }
+#theme { background: transparent; color: var(--muted); font-size: 12px; padding: 4px 12px; }
 #quick-hint.ok { color: var(--good); }
 #quick-hint.warn { color: var(--warning); }
 button {
@@ -118,68 +118,78 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
     .card-wall { columns: 1; }
 }
 
-/* Night Watch: an optional look modeled on 1990s text-mode dashboards. One text size, black
+/* Light */
+.light {
+    color-scheme: light;
+    --bg: #f6f8fa; --panel: #fff; --input: #fff; --button: #eef1f4; --selected: #ddeeff;
+    --line: #cbd3db; --text: #1f2328; --muted: #57606a; --accent: #0860ca; --cobalt: #0860ca;
+    --warning: #855300; --danger: #b92525; --good: #1a7034;
+}
+.light .card { --card-color: #59626c; }
+.light .card.todo { --card-color: #646d12; }
+
+/* Ascii: modeled on 1990s text-mode dashboards. One text size, black
    screen, thin square boxes with the date set into the border. Printing is unchanged. */
 @media screen {
-.night-watch {
+.ascii {
     --bg: #000; --panel: #000; --input: #000; --button: #000; --hover: #0c1c1d; --selected: #16324a;
     --line: #2a50a8; --text: #d0d0d0; --muted: #929292; --accent: #6fd13c; --cobalt: #5fa8e0;
     --info: #5fa8e0; --good: #6fd13c; --warning: #e8c62a; --danger: #ff5f56;
 }
-.night-watch * {
+.ascii * {
     font-family: Menlo, Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace !important;
     font-size: 14px !important; letter-spacing: 0 !important; border-radius: 0 !important;
     box-shadow: none !important; transition: none !important;
 }
-.night-watch body { line-height: 1.45; }
-.night-watch main { border-top: 0; }
-.night-watch :is(h1, .card h3) { color: #fff; }
-.night-watch ::selection { background: var(--info); color: #000; }
+.ascii body { line-height: 1.45; }
+.ascii main { border-top: 0; }
+.ascii :is(h1, .card h3) { color: #fff; }
+.ascii ::selection { background: var(--info); color: #000; }
 /* Selected things are solid bars, as on a terminal. */
-.night-watch button:is([aria-pressed="true"], .selected):not(.pin) {
+.ascii button:is([aria-pressed="true"], .selected):not(.pin) {
     background: var(--info); border-color: var(--info); color: #000; font-weight: 700;
 }
-.night-watch button:is(.primary, [type="submit"]) { background: #000; border-color: var(--accent); color: var(--accent); font-weight: 700; }
-.night-watch button:is(.primary, [type="submit"]):hover:not(:disabled) { background: var(--accent); color: #000; }
+.ascii button:is(.primary, [type="submit"]) { background: #000; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.ascii button:is(.primary, [type="submit"]):hover:not(:disabled) { background: var(--accent); color: #000; }
 /* Cards: the date sits in the top border. */
-.night-watch .card { --card-color: var(--line); position: relative; margin: 10px 0 12px; padding-top: 16px; }
-.night-watch .card.todo { --card-color: var(--warning); }
-.night-watch .card-top { justify-content: flex-end; }
-.night-watch .date {
+.ascii .card { --card-color: var(--line); position: relative; margin: 10px 0 12px; padding-top: 16px; }
+.ascii .card.todo { --card-color: var(--warning); }
+.ascii .card-top { justify-content: flex-end; }
+.ascii .date {
     position: absolute; top: -.75em; left: 9px; max-width: calc(100% - 18px); padding: 0 6px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; background: #000; color: var(--muted); line-height: 1.5;
 }
-.night-watch .tags button { padding: 0; color: var(--info); text-transform: none; }
-.night-watch .pin.pinned { background: var(--warning); }
-.night-watch .editor { border-color: var(--info); }
-.night-watch dialog::backdrop { backdrop-filter: none; }
+.ascii .tags button { padding: 0; color: var(--info); text-transform: none; }
+.ascii .pin.pinned { background: var(--warning); }
+.ascii .editor { border-color: var(--info); }
+.ascii dialog::backdrop { backdrop-filter: none; }
 /* A prompt in front of quick add. */
-.night-watch #quick-add { position: relative; }
-.night-watch #quick-add::before {
+.ascii #quick-add { position: relative; }
+.ascii #quick-add::before {
     content: ">"; content: ">" / ""; position: absolute; left: 11px; top: 11px; line-height: 1.45; color: var(--accent); pointer-events: none;
 }
-.night-watch #quick-add input { padding-left: calc(2ch + 11px); line-height: 1.45; caret-color: var(--accent); caret-shape: block; }
+.ascii #quick-add input { padding-left: calc(2ch + 11px); line-height: 1.45; caret-color: var(--accent); caret-shape: block; }
 }
 </style>
 <script>
-// Before the page is drawn, so the usual look never flashes. Each browser remembers its choice.
+// Before the page is drawn, so another theme never flashes. Each browser remembers its choice.
 "use strict";
-const LOOK = "manao-look";
-function setLook(nightWatch) {
-    document.documentElement.classList.toggle("night-watch", nightWatch);
-    document.getElementById("look")?.setAttribute("aria-pressed", nightWatch);
+const THEMES = ["dark", "ascii", "light"];
+let theme = "dark";
+function setTheme(name) {
+    theme = THEMES.includes(name) ? name : "dark";
+    document.documentElement.classList.remove(...THEMES);
+    document.documentElement.classList.add(theme);
 }
-function savedLook() {
-    try { return localStorage.getItem(LOOK) === "night-watch"; } catch { return false; }
-}
-setLook(savedLook());
+try { theme = localStorage.getItem("manao-theme"); } catch { /* Storage is off: start dark. */ }
+setTheme(theme);
 </script>
 </head>
 <body>
 <main>
     <div class="heading">
         <h1>Manaʻo</h1>
-        <button id="look" type="button" aria-pressed="false">Night Watch</button>
+        <button id="theme" type="button">Change Theme</button>
     </div>
     <div id="file-bar" hidden><p></p></div>
     <p id="notice" role="alert"></p>
@@ -1072,11 +1082,12 @@ function openEditor(card = null, dropped = []) {
 
 /* ---------- Start ---------- */
 
-setLook(savedLook());
-el("look").onclick = () => {
-    const nightWatch = !document.documentElement.classList.contains("night-watch");
-    setLook(nightWatch);
-    try { localStorage.setItem(LOOK, nightWatch ? "night-watch" : "default"); } catch { /* Lasts for this page only. */ }
+const nameTheme = () => { el("theme").title = `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`; };
+nameTheme();
+el("theme").onclick = () => {
+    setTheme(THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]);
+    nameTheme();
+    try { localStorage.setItem("manao-theme", theme); } catch { /* Lasts for this page only. */ }
 };
 
 for (const name of Object.keys(shown)) el(`view-${name}`).onclick = () => { view = name; selectedTag = ""; render(); };
