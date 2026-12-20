@@ -86,8 +86,8 @@ input:not([type="checkbox"]), textarea {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
 }
 .done { margin-top: 10px; font-size: 11px; padding: 3px 9px; color: var(--muted); }
-.docs { display: flex; align-items: center; gap: 4px; width: fit-content; margin-top: 10px; color: var(--muted); font-size: 12px; }
-.docs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.docs { flex: none; height: 14px; margin: 4px -3px 0 auto; color: var(--muted); }
+.docs svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .doc-row a { color: var(--accent); overflow-wrap: anywhere; }
 .doc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .doc-row button { font-size: 12px; padding: 4px 9px; }
@@ -732,7 +732,7 @@ async function emptyTrash() {
 }
 
 const VIEWABLE = /\.(pdf|png|jpe?g|gif|webp|bmp|txt)$/i;
-// On a tile: a paperclip and how many. The names are in its tooltip and in the open card.
+// On a tile: a paperclip beside the pin. The names are in its tooltip and in the open card.
 function paperclip(documents) {
     const n = documents.length, mark = node("div", undefined, "docs");
     const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -743,7 +743,7 @@ function paperclip(documents) {
     mark.setAttribute("role", "img");
     mark.setAttribute("aria-label", `${n} attached ${n === 1 ? "document" : "documents"}`);
     mark.title = documents.map(d => d.name).join("\n");
-    mark.append(icon, String(n));
+    mark.append(icon);
     return mark;
 }
 
@@ -896,7 +896,7 @@ function renderCard(card) {
     pin.setAttribute("aria-label", pin.title);
     pin.setAttribute("aria-pressed", card.pinned);
     pin.onclick = act(pin, () => editCard(card, {pinned: !card.pinned}));
-    top.append(node("h3", card.title), pin);
+    top.append(node("h3", card.title), ...(card.documents.length ? [paperclip(card.documents)] : []), pin);
     article.append(top);
 
     if (card.tags.length) {
@@ -909,9 +909,6 @@ function renderCard(card) {
         article.append(tags);
     }
     if (card.body.trim() && card.body.trim() !== card.title) article.append(node("p", card.body, "note"));
-    if (card.documents.length) {
-        article.append(paperclip(card.documents));
-    }
     if (card.todo) {
         const late = card.due_at && card.due_at < dayText(new Date());
         article.append(node("p", card.due_at ? (late ? "Overdue: " : "Due: ") + showDay(card.due_at) : "To do", late ? "meta late" : "meta"));
