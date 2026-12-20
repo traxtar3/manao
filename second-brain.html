@@ -86,8 +86,9 @@ input:not([type="checkbox"]), textarea {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
 }
 .done { margin-top: 10px; font-size: 11px; padding: 3px 9px; color: var(--muted); }
-.docs { display: grid; gap: 6px; margin-top: 10px; justify-items: start; }
-.docs a, .doc-row a { color: var(--accent); overflow-wrap: anywhere; }
+.docs { display: flex; align-items: center; gap: 4px; width: fit-content; margin-top: 10px; color: var(--muted); font-size: 12px; }
+.docs svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.doc-row a { color: var(--accent); overflow-wrap: anywhere; }
 .doc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
 .doc-row button { font-size: 12px; padding: 4px 9px; }
 .card.dropping, .editor.dropping { outline: 2px dashed var(--accent); outline-offset: 2px; }
@@ -731,6 +732,21 @@ async function emptyTrash() {
 }
 
 const VIEWABLE = /\.(pdf|png|jpe?g|gif|webp|bmp|txt)$/i;
+// On a tile: a paperclip and how many. The names are in its tooltip and in the open card.
+function paperclip(documents) {
+    const n = documents.length, mark = node("div", undefined, "docs");
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M21 11.5l-8.8 8.8a5.5 5.5 0 0 1-7.8-7.8l8.9-8.8a3.7 3.7 0 0 1 5.2 5.2l-8.9 8.8a1.8 1.8 0 0 1-2.6-2.6l8.2-8.1");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.append(path);
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", `${n} attached ${n === 1 ? "document" : "documents"}`);
+    mark.title = documents.map(d => d.name).join("\n");
+    mark.append(icon, String(n));
+    return mark;
+}
+
 function documentLink(doc) {
     const link = node("a", doc.name);
     link.href = `${DOCUMENTS}/${encodeURIComponent(doc.file)}`;
@@ -894,9 +910,7 @@ function renderCard(card) {
     }
     if (card.body.trim() && card.body.trim() !== card.title) article.append(node("p", card.body, "note"));
     if (card.documents.length) {
-        const list = node("div", undefined, "docs");
-        list.append(...card.documents.map(documentLink));
-        article.append(list);
+        article.append(paperclip(card.documents));
     }
     if (card.todo) {
         const late = card.due_at && card.due_at < dayText(new Date());
