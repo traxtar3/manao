@@ -11,6 +11,7 @@ There is nothing to install, no server and no account. The page makes no interne
 - Notes and to-dos, with tags, pins, due dates and search
 - Quick add that understands what you type: `Send the report Friday #staff` becomes a to-do due Friday, tagged staff
 - Documents attached to cards, up to 25 MB each
+- Night Watch, an optional look modeled on 1990s text-mode dashboards
 - Permanent deletion: there is no archive, and a card's documents are deleted with it
 
 ## Setup
