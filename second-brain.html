@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No internet access: only this page and the data file next to it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Second Brain</title>
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #0d1117; --panel: #161b22; --input: #0d1117; --button: #21262d;
+    --hover: color-mix(in srgb, var(--panel) 96%, var(--accent));
+    --selected: #1f3350; --line: #30363d; --text: #e6edf3; --muted: #9aa4af;
+    --accent: #79c0ff; --cobalt: #1f6feb; --warning: #e4b65f; --danger: #ff8585;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.48;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+main { border-top: 2px solid var(--cobalt); padding: 22px 24px; }
+h1 { font-size: 24px; letter-spacing: -.02em; line-height: 1.2; margin: 0 0 18px; }
+button {
+    cursor: pointer; background: var(--button); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 11px; font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1.35;
+    transition: background .12s, border-color .12s;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: wait; }
+:is(button, article):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--cobalt); border-color: var(--cobalt); color: #fff; font-weight: 650; }
+button.danger { color: var(--danger); background: transparent; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); font-size: 12px; }
+button.link:hover { text-decoration: underline; }
+input:not([type="checkbox"]), textarea {
+    background: var(--input); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font: inherit; font-size: 13px;
+}
+:is(input, textarea):focus { border-color: var(--accent); }
+
+#file-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; padding: 12px 14px;
+    background: var(--panel); border: 1px solid var(--warning); border-radius: 10px;
+}
+#file-bar p { margin: 0; flex: 1 1 260px; }
+#notice { color: var(--warning); margin: 0 0 14px; }
+#notice:empty { display: none; }
+#due-line { color: var(--warning); margin: 0 0 14px; font-size: 13px; }
+
+#quick-add { display: flex; gap: 8px; margin-bottom: 6px; }
+#quick-add input { flex: 1; min-width: 0; }
+#new-card { font-size: 21px; line-height: 1; padding: 4px 12px; }
+#quick-hint { margin: 0 0 16px; font-size: 12px; color: var(--muted); }
+
+.filters, #tag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.filters { margin-bottom: 26px; }
+.filters button { border-radius: 20px; font-size: 12px; padding: 4px 10px; color: var(--muted); }
+.filters button.selected { background: var(--selected); border-color: var(--accent); color: var(--accent); }
+#card-search { margin-left: auto; flex: 0 1 220px; min-width: 0; padding: 4px 12px; border-radius: 20px; }
+
+.card-wall { columns: 215px; column-gap: 12px; }
+.card {
+    --card-color: #858585; display: inline-block; width: 100%; break-inside: avoid; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--card-color); border-radius: 10px;
+    padding: 13px; margin-bottom: 12px; font-size: 13px; overflow-wrap: anywhere;
+}
+.card.todo { --card-color: #9aa933; }
+.card:hover { background: var(--hover); }
+.card-top { display: flex; align-items: center; justify-content: space-between; }
+.date, .meta { color: var(--muted); font-size: 11px; }
+.meta { margin: 8px 0 0; }
+.meta.late { color: var(--warning); }
+.pin { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; }
+.pin.pinned { background: #d5b461; border-color: var(--warning); }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.tags button { border: 0; border-radius: 3px; color: var(--card-color); padding: 3px 5px; font-size: 10px; text-transform: uppercase; }
+.card h3 { font-weight: 400; font-size: 14px; line-height: 1.55; margin: 8px 0 4px; }
+.note {
+    margin: 6px 0 0; color: var(--muted); white-space: pre-wrap; overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4;
+}
+.done { margin-top: 10px; font-size: 11px; padding: 3px 9px; color: var(--muted); }
+.docs { display: grid; gap: 6px; margin-top: 10px; justify-items: start; }
+.docs a, .doc-row a { color: var(--accent); overflow-wrap: anywhere; }
+.doc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.doc-row button { font-size: 12px; padding: 4px 9px; }
+.card.dropping, .editor.dropping { outline: 2px dashed var(--accent); outline-offset: 2px; }
+#status, #file-line { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+
+dialog {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    padding: 24px; max-height: 88vh; overflow-y: auto; box-shadow: 0 14px 45px #0005;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
+.editor { width: min(480px, 92vw); }
+.editor form { display: grid; gap: 14px; }
+.field { display: grid; gap: 6px; }
+.field span { font-size: 12px; color: var(--muted); }
+.field :is(input, textarea) { width: 100%; }
+.field textarea { resize: vertical; }
+.check { display: flex; align-items: center; gap: 8px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.controls .danger { margin-left: auto; }
+.editor-status { font-size: 12px; color: var(--warning); margin: 0; }
+.ask { width: 380px; max-width: calc(100vw - 48px); line-height: 1.6; }
+.ask p { margin: 0 0 24px; }
+.ask .controls { justify-content: flex-end; }
+.ask .controls .sure { background: #853535; color: #fff; }
+@media (max-width: 600px) {
+    #quick-add { flex-wrap: wrap; }
+    #quick-add input { flex-basis: 100%; }
+    .card-wall { columns: 1; }
+}
+</style>
+</head>
+<body>
+<main>
+    <h1>Second Brain</h1>
+    <div id="file-bar" hidden><p></p></div>
+    <p id="notice" role="alert"></p>
+    <p id="due-line" hidden></p>
+    <div id="board" hidden>
+        <form id="quick-add">
+            <input name="text" maxlength="5000" autocomplete="off" required
+                   placeholder="Add a thought, quote or to-do" aria-label="Add a thought, quote or to-do">
+            <button type="submit">Add</button>
+            <button id="new-card" class="primary" type="button" title="New card with details or documents" aria-label="New card with details or documents">+</button>
+        </form>
+        <p id="quick-hint" role="status">Dates and #tags are understood as you type them: Send the report Friday #staff</p>
+        <div class="filters">
+            <button id="view-all" type="button">All</button>
+            <button id="view-todo" type="button">To do</button>
+            <button id="view-notes" type="button">Notes</button>
+            <div id="tag-filters"></div>
+            <input id="card-search" type="search" placeholder="Search cards" aria-label="Search cards">
+        </div>
+        <div id="pinned-wall" class="card-wall"></div>
+        <div id="regular-wall" class="card-wall"></div>
+        <p id="status" role="status"></p>
+    </div>
+    <p id="file-line" hidden><span></span> <button id="add-folder" class="link" type="button">Connect the folder to add documents</button>
+        <button id="other-file" class="link" type="button">Use a different folder</button></p>
+</main>
+
+<script id="quick-entry">
+"use strict";
+// What a short line means: its #tags, its date, and whether it is something to do.
+// "Call the vet Friday #home" is a to-do due Friday, tagged home. A date only counts when
+// the line reads like something to do, so "Filter changed Dec 1" stays a note, word for word.
+// Times are this computer's local time.
+const QuickEntry = (() => {
+    const table = (full, extra) => {
+        const found = {};
+        full.forEach((name, i) => { found[name] = i; found[name.slice(0, 3)] = i; });
+        return Object.assign(found, extra);
+    };
+    const MONTHS = table(["january", "february", "march", "april", "may", "june", "july", "august",
+        "september", "october", "november", "december"], {sept: 8});
+    const DAYS = table(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"],
+        {tues: 1, weds: 2, thur: 3, thurs: 3});
+    const names = t => Object.keys(t).sort((a, b) => b.length - a.length).join("|");
+    const MONTH = `(?:${names(MONTHS)})\\.?`, WEEKDAY = `(?:${names(DAYS)})`;
+    const CLOCK = String.raw`(?:(?:at\s+|@\s*)?(?:(?<h>\d{1,2})(?::(?<m>\d{2}))?\s*(?<ap>a|p)\.?m?\b\.?|(?<h24>\d{1,2}):(?<m24>\d{2})|(?<word>noon|midnight))|at\s+(?<bare>\d{1,2})(?!\d))`;
+    const DATE = "(?:" + [
+        String.raw`(?<iso>\d{4}-\d{2}-\d{2})`,
+        String.raw`(?<near>today|tonight|tomorrow)`,
+        String.raw`in\s+(?<n>\d{1,4})\s+(?<unit>minutes?|mins?|hours?|days?|weeks?)`,
+        String.raw`(?:(?<which>this|next)\s+)?(?<weekday>${WEEKDAY})\b(?!\s*,?\s*(?:${MONTH}\s+\d|\d{1,2}\s+${MONTH}))`,
+        String.raw`(?:${WEEKDAY}\s*,?\s*)?(?:(?<mon>${MONTH})\s+(?<d>\d{1,2})(?:st|nd|rd|th)?|(?<d2>\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?<mon2>${MONTH}))(?:\s*,?\s*(?<y>\d{4}))?(?!\d)`,
+        String.raw`(?<sm>\d{1,2})\/(?<sd>\d{1,2})(?:\/(?<sy>\d{4}|\d{2}))?(?![\d\/])`
+    ].join("|") + ")";
+    const WHEN = new RegExp(String.raw`(?<![\w\/])(?:(?<lead>by|on|due|before)\s+)?${DATE}(?:\s*,?\s*${CLOCK})?(?![\w\/])`, "gi");
+    const FIRST_CLOCK = new RegExp(String.raw`(?<![\w\/])${CLOCK}\s*,?\s*(?:on\s+)?(?=\S)`, "gi");
+    const TAG = /(?:^|(?<=\s))#([A-Za-z][\w-]{0,49})\b/g;
+    const TODO = /^(?:please\s+)?(?:remind me(?:\s+(?:to|that|about))?|reminder\s*[:\-]?|to[\s-]?do\s*[:\-]?|task\s*:|remember to|don[’']?t forget(?:\s+to)?|(?:i\s+)?need to)\s+/i;
+    const DOING = /^(?:call|buy|e-?mail|text|pay|renew|schedule|book|order|pick up|drop off|register|submit|send|finish|cancel|return|fix|replace|ask|clean|wash|mail|sign|review|update|prepare|pack|confirm|reply|follow up|take|set up|check|bring|apply for|print|invite|look up|look into)\s+\S/i;
+    const TELLING = /\b(?:is|are|was|were|am|had|has|have|did|went|met|saw|said|says|told|last|ago|since|born)\b/i;
+    const LABEL = /^(quote|idea)\s*:\s*/i;
+    const SAVE = /^(?:please\s+)?(?:add|save|put|capture)\s+(?:(?:this|the following)\s+)?(?:(?<what>.+?)\s+)?(?:to|in|into)\s+(?:my\s+|the\s+)?(?:second brain|brain)\s*(?:[:\-.]\s*(?<rest>.*))?$/i;
+
+    const plus = (day, n) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + n);
+    const weekday = day => (day.getDay() + 6) % 7;  // Monday is 0.
+
+    function realDate(year, month, day) {
+        const made = new Date(year, month, day);
+        return year >= 1000 && made.getMonth() === month && made.getDate() === day ? made : null;
+    }
+
+    // [hour, minute], null when no time was given, undefined for times like 25:00.
+    function clockOf(g) {
+        let found = null;
+        if (g.word) found = g.word.toLowerCase() === "noon" ? [12, 0] : [23, 59];
+        else if (g.h) {
+            if (+g.h < 1 || +g.h > 12) return undefined;
+            found = [+g.h % 12 + (g.ap.toLowerCase() === "p" ? 12 : 0), +(g.m || 0)];
+        } else if (g.h24) found = [+g.h24, +g.m24];
+        else if (g.bare) found = [+g.bare >= 1 && +g.bare <= 6 ? +g.bare + 12 : +g.bare, 0];
+        return found && (found[0] > 23 || found[1] > 59) ? undefined : found;
+    }
+
+    // {day, moment}, or null for dates like February 30.
+    function dayOf(g, base) {
+        const today = plus(base, 0);
+        if (g.iso) {
+            const [y, m, d] = g.iso.split("-").map(Number);
+            const day = realDate(y, m - 1, d);
+            return day && {day};
+        }
+        if (g.near) return {day: plus(today, g.near.toLowerCase() === "tomorrow" ? 1 : 0)};
+        if (g.n) {
+            const unit = g.unit.toLowerCase();
+            if (/^(min|hour)/.test(unit)) {
+                const moment = new Date(base.getTime() + g.n * (unit.startsWith("hour") ? 60 : 1) * 60000);
+                return {day: plus(moment, 0), moment};
+            }
+            return {day: plus(today, g.n * (unit.startsWith("week") ? 7 : 1))};
+        }
+        if (g.weekday) {
+            let ahead = (DAYS[g.weekday.toLowerCase()] - weekday(today) + 7) % 7 || 7;
+            if ((g.which || "").toLowerCase() === "next" && ahead <= 6 - weekday(today)) ahead += 7;
+            return {day: plus(today, ahead)};  // Next Friday, said on a Monday, is in next week.
+        }
+        let month, day, year;
+        if (g.sm) {
+            month = g.sm - 1; day = +g.sd;
+            year = g.sy && (g.sy.length === 2 ? +g.sy + 2000 : +g.sy);
+        } else {
+            month = MONTHS[(g.mon || g.mon2).replace(/\.+$/, "").toLowerCase()];
+            day = +(g.d || g.d2); year = g.y && +g.y;
+        }
+        let found = realDate(year || today.getFullYear(), month, day);
+        if (found && !year && found < today) found = realDate(today.getFullYear() + 1, month, day);
+        return found && {day: found};
+    }
+
+    function findDates(text, base) {
+        const found = [];
+        for (const match of text.matchAll(WHEN)) {
+            const g = match.groups, when = dayOf(g, base);
+            let clock = clockOf(g), start = match.index;
+            if (!when || clock === undefined) continue;
+            const evening = g.near && g.near.toLowerCase() === "tonight" && !clock;
+            if (evening) clock = [19, 0];
+            if (!clock && !when.moment) {  // "at 3pm Friday": the time comes first.
+                for (const before of text.slice(0, start + 1).matchAll(FIRST_CLOCK)) {
+                    if (before.index + before[0].length < start) continue;
+                    const early = clockOf(before.groups);
+                    if (early) { clock = early; start = before.index; }
+                }
+            }
+            const said = when.moment || (clock && !evening && new Date(2000, 0, 1, ...clock));
+            found.push({...when, clock, said, lead: (g.lead || "").toLowerCase(), start, end: match.index + match[0].length});
+        }
+        return found;
+    }
+
+    function due(when) {
+        if (when.moment) return when.moment.toISOString();
+        const [h, m] = when.clock || (when.lead === "by" ? [23, 59] : [9, 0]);
+        return new Date(when.day.getFullYear(), when.day.getMonth(), when.day.getDate(), h, m).toISOString();
+    }
+
+    const words = text => text.split(/\s+/).filter(Boolean);
+    const tidy = text => words(text).join(" ").replace(/\s+([,.;:!?])/g, "$1").replace(/^[ ,;\-–—]+|[ ,;\-–—]+$/g, "");
+
+    function cut(text) {  // [first line, the rest]
+        const at = text.indexOf("\n");
+        return at < 0 ? [text, ""] : [text.slice(0, at), text.slice(at + 1)];
+    }
+
+    function parse(text, base = new Date()) {
+        text = text.trim();
+        const tags = [...text.matchAll(TAG)].map(m => m[1].toLowerCase());
+        let [first, rest] = cut(text.replace(TAG, "").trim());
+        first = words(first).join(" ");
+        const saved = first.match(SAVE);
+        if (saved) {
+            first = [saved.groups.what, saved.groups.rest].filter(Boolean).join(" ");
+            if (!first || ["this", "note", "a note"].includes(first.toLowerCase())) [first, rest] = cut(rest.trim());
+        }
+        const label = first.match(LABEL);
+        const noted = Boolean(label) || tags.includes("quote") || tags.includes("idea");
+        if (label) { tags.push(label[1].toLowerCase()); first = first.slice(label[0].length); }
+        const asked = first.match(TODO);
+        if (asked && first.slice(asked[0].length).trim()) first = first.slice(asked[0].length).trim();
+        let when = noted ? null : findDates(first, base).pop() || null;
+        if (when && when.start > 0 && first.slice(when.end).replace(/[ .!]/g, "")) when = null;  // Part of what is said.
+        const cue = Boolean(asked || DOING.test(first)) && !noted;
+        if (when && !cue && (when.day - plus(base, 0)) / 86400000 > 275.5) when = null;  // About the one just gone.
+        const short = words(first).length <= 7 || Boolean(when && when.clock);
+        const todo = (cue || Boolean(when && short && !TELLING.test(first))) && !first.endsWith("?");
+        let title = first;
+        if (when && todo) title = (tidy(first.slice(0, when.start) + " " + first.slice(when.end)) || first).replace(/^to\s+(?=\S)/i, "");
+        const due_at = when && todo ? due(when) : null;
+        if (todo) title = title.slice(0, 1).toUpperCase() + title.slice(1);
+        let body = rest.trim();
+        if (title.length > 140) {
+            body = (title + "\n" + body).trim();
+            const sentence = title.match(/^.{20,120}?[.!?](?=\s)/), start = title.slice(0, 117), space = start.lastIndexOf(" ");
+            title = sentence ? sentence[0] : (space < 0 ? start : start.slice(0, space)) + "…";
+        }
+        const time = due_at && when.said ? when.said.toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"}) : null;
+        return {title: title || "Untitled", body, tags: [...new Set(tags)].sort(), todo, due_at, time};
+    }
+    return {parse};
+})();
+</script>
+
+<script>
+"use strict";
+const FILE_NAME = "second-brain-data.json";
+const el = id => document.getElementById(id);
+const stamp = () => new Date().toISOString();
+const DOCUMENTS = "attachments";  // The folder next to the data file.
+const LARGEST = 25 * 1048576;
+
+/* ---------- The data file ----------
+   It is JSON wrapped in secondBrainData( ... ) so this page can load it by itself from
+   the same folder. Browsers allow that for reading only; saving needs the file connected. */
+
+let data = null;        // What is on screen: {id, saved_at, cards, trash}.
+let size = 0;
+let handle = null;      // The connected, writable data file.
+let folder = null;      // Its folder, needed for documents. Null when only the file is connected.
+let beside = false;     // Whether the connected file is the one next to this page.
+let remembered = null;  // The folder or file used last time on this computer.
+let queue = Promise.resolve();
+
+// A name inside the attachments folder, never a path out of it.
+const safeName = name => typeof name === "string" && /^[^\\/:]+$/.test(name) && !/^\.+$/.test(name);
+
+// Due dates are plain days like 2026-12-25. Cards saved earlier with a time keep their day.
+const two = n => String(n).padStart(2, "0");
+const dayText = date => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+function dueDay(value) {
+    if (!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value || null;
+    const date = new Date(value);
+    return isNaN(date) ? null : dayText(date);
+}
+
+function checked(raw) {
+    if (raw?.app !== "second-brain" || typeof raw.id !== "string" || !Array.isArray(raw.cards)) {
+        throw new Error("That isn't a Second Brain data file.");
+    }
+    if (raw.version > 2) throw new Error("That data file was made by a newer version of this page.");
+    const cards = raw.cards.map(c => {
+        if (typeof c?.id !== "string" || typeof c.title !== "string") throw new Error("The data file has a damaged card. Nothing was changed.");
+        return {
+            id: c.id, title: c.title, body: String(c.body ?? ""), todo: Boolean(c.todo), pinned: Boolean(c.pinned),
+            tags: Array.isArray(c.tags) ? c.tags.map(String) : [], due_at: dueDay(c.due_at),
+            documents: (Array.isArray(c.documents) ? c.documents : []).filter(d => safeName(d?.file))
+                .map(d => ({file: d.file, name: String(d.name || d.file), size: Number(d.size) || 0})),
+            created_at: c.created_at, updated_at: c.updated_at
+        };
+    });
+    return {app: "second-brain", version: 1, id: raw.id, saved_at: raw.saved_at, cards,
+        trash: (Array.isArray(raw.trash) ? raw.trash : []).filter(safeName)};
+}
+
+function decode(text) {
+    const inside = text.match(/^\s*secondBrainData\(([\s\S]*)\)\s*;?\s*$/);
+    let raw;
+    try { raw = JSON.parse(inside ? inside[1] : text); }
+    catch { throw new Error("That isn't a Second Brain data file, or it is damaged. Nothing was changed."); }
+    return checked(raw);
+}
+
+function encode(d) {  // One card per line, so it stays readable.
+    const {cards, ...head} = d;
+    // Version 2 stops the page from before documents from opening the file and dropping them.
+    head.version = d.trash.length || cards.some(c => c.documents.length) ? 2 : 1;
+    const lines = cards.map(c => JSON.stringify(c)).join(",\n");
+    return `secondBrainData(${JSON.stringify(head).slice(0, -1)},"cards":[\n${lines}\n]})\n`;
+}
+
+// Reads the data file sitting next to this page. {found: false} when there isn't one.
+let incoming = null;
+window.secondBrainData = raw => { incoming = raw; };
+function loadNeighbor() {
+    return new Promise(resolve => {
+        const script = document.createElement("script");
+        const end = result => { script.remove(); resolve(result); };
+        incoming = null;
+        script.onerror = () => end({found: false});
+        script.onload = () => {
+            const raw = incoming;
+            incoming = null;
+            try { end({found: true, data: checked(raw)}); }
+            catch (error) { end({found: true, error: raw ? error.message : `${FILE_NAME} is next to this page but can't be read. It may be damaged.`}); }
+        };
+        script.src = `${FILE_NAME}?t=${Date.now()}`;
+        document.head.append(script);
+    });
+}
+
+async function readFrom(file) {
+    let text;
+    try { text = await (await file.getFile()).text(); }
+    catch (error) {
+        throw new Error(error.name === "NotFoundError" ? "The data file was moved, renamed or deleted." : `The data file couldn't be read (${error.name}).`);
+    }
+    return {data: decode(text), size: new Blob([text]).size};
+}
+
+async function writeTo(file, d) {
+    const text = encode(d);
+    let out;
+    try {
+        out = await file.createWritable();
+        await out.write(text);
+        await out.close();  // The old file stays whole until this finishes.
+    } catch (error) {
+        await out?.abort().catch(() => {});
+        throw new Error(`Not saved. The browser couldn't write to the data file (${error.name}). Try again.`);
+    }
+    return new Blob([text]).size;
+}
+
+/* ---------- Remembering the file on this computer ---------- */
+
+function store(mode, work) {
+    return new Promise((resolve, reject) => {
+        const open = indexedDB.open("second-brain-files", 1);
+        open.onupgradeneeded = () => open.result.createObjectStore("files");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const tx = open.result.transaction("files", mode);
+            const request = work(tx.objectStore("files"));
+            tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+            tx.onerror = tx.onabort = () => { open.result.close(); reject(tx.error); };
+        };
+    });
+}
+const recall = () => store("readonly", s => s.get(location.pathname)).catch(() => null);
+const remember = file => store("readwrite", s => s.put(file, location.pathname)).catch(() => {});
+
+/* ---------- Connecting ---------- */
+
+const pickerTypes = [{description: "Second Brain data", accept: {"application/json": [".json"]}}];
+const canSave = typeof window.showOpenFilePicker === "function";
+
+async function permitted(target) {
+    if (await target.queryPermission({mode: "readwrite"}) === "granted" ||
+        await target.requestPermission({mode: "readwrite"}) === "granted") return;
+    remembered = target;
+    throw new Error("The browser wasn't given permission to save, so this is still view only.");
+}
+
+async function useFile(file, parent = null) {
+    if (!parent) await permitted(file);
+    const read = await readFrom(file);
+    const neighbor = await loadNeighbor();
+    const same = Boolean(neighbor.data) && neighbor.data.id === read.data.id && neighbor.data.saved_at === read.data.saved_at;
+    if (neighbor.data && !same) {
+        const go = await ask(`"${file.name}" isn't the same as the data file next to this page. It may be an older or separate copy. ` +
+            "The page always opens the one next to it, so changes saved here won't show there.", "Use it anyway");
+        if (!go) return false;
+    }
+    handle = file;
+    folder = parent;
+    beside = same;
+    remembered = parent || file;
+    data = read.data;
+    size = read.size;
+    await remember(remembered);
+    await emptyTrash();
+    return true;
+}
+
+async function useFolder(target) {
+    await permitted(target);
+    let file;
+    try { file = await target.getFileHandle(FILE_NAME); }
+    catch (error) {
+        if (error.name !== "NotFoundError") throw new Error(`That folder couldn't be read (${error.name}).`);
+        try { await target.keys().next(); }
+        catch { throw new Error(`The folder "${target.name}" was moved, renamed or deleted. Choose it again.`); }
+        if ((await loadNeighbor()).found) throw new Error(`That folder has no ${FILE_NAME}. Choose the folder this page is in.`);
+        if (!await ask(`"${target.name}" has no ${FILE_NAME}. Create a new, empty one? If you already have cards on another ` +
+            "computer, cancel and let OneDrive finish syncing first.", "Create it")) return false;
+        file = await target.getFileHandle(FILE_NAME, {create: true});
+        return startFile(file, target);
+    }
+    return useFile(file, target);
+}
+
+const pickFolder = async () => useFolder(await showDirectoryPicker({id: "second-brain", mode: "readwrite"}));
+
+async function pickFile() {
+    const [file] = await showOpenFilePicker({id: "second-brain", types: pickerTypes});
+    return useFile(file);
+}
+
+async function createFile() {
+    return startFile(await showSaveFilePicker({id: "second-brain", suggestedName: FILE_NAME, types: pickerTypes}));
+}
+
+async function startFile(file, parent = null) {
+    if ((await file.getFile()).size) throw new Error("That file already has something in it, so it was left alone. Use Find my data file to open it.");
+    const made = {app: "second-brain", id: crypto.randomUUID(), saved_at: stamp(), cards: [], trash: []};
+    await writeTo(file, made);
+    const ok = await useFile(file, parent);
+    if (ok && !beside) {
+        say(`Created "${file.name}", but the page can't see it. To open by itself it must be named ${FILE_NAME} and sit in the same folder as this page.`);
+    }
+    return ok;
+}
+
+const reconnect = () => remembered.kind === "directory" ? useFolder(remembered) : useFile(remembered);
+
+// For changes: connects first if needed. Documents need the whole folder.
+async function connected(wholeFolder = false) {
+    if (wholeFolder ? folder : handle) return;
+    let ok;
+    try { ok = await (remembered && !(wholeFolder && remembered.kind !== "directory") ? reconnect() : pickFolder()); }
+    catch (error) { if (error.name !== "AbortError") throw error; }
+    if (!ok) throw new Error(wholeFolder ? "Not saved. Connect the folder to add documents." : "Not saved. Connect the folder first.");
+}
+
+async function attempt(action) {
+    say("");
+    try { return await action(); }
+    catch (error) {
+        if (error.name !== "AbortError") say(error.message);  // AbortError: the file window was closed.
+        return false;
+    } finally { render(); }
+}
+
+// Every change starts from what is in the file right now, so a change made on another
+// computer isn't overwritten.
+async function change(edit) {
+    await connected();
+    const job = queue.then(async () => {
+        const latest = (await readFrom(handle)).data;
+        const result = edit(latest);
+        if (result.write !== false) {
+            latest.saved_at = stamp();
+            size = await writeTo(handle, latest);
+        }
+        data = latest;
+        return result;
+    });
+    queue = job.catch(() => {});
+    return job;
+}
+
+/* ---------- Card changes ---------- */
+
+const editable = (latest, card) => {
+    const found = latest.cards.find(c => c.id === card.id);
+    if (!found) throw new Error("This card was already deleted somewhere else.");
+    if (found.updated_at !== card.updated_at) throw new Error("This card was changed somewhere else. Copy anything you need, then Cancel and open it again.");
+    return found;
+};
+
+const addCard = fields => change(latest => {
+    const same = !fields.documents?.length && latest.cards.find(c => c.title === fields.title && c.body === fields.body && c.due_at === fields.due_at);
+    if (same) return {write: false, created: false, card: same};
+    const now = stamp();
+    const card = {id: crypto.randomUUID(), pinned: false, documents: [], ...fields, created_at: now, updated_at: now};
+    latest.cards.push(card);
+    return {created: true, card};
+});
+async function editCard(card, fields) {
+    const result = await change(latest => {
+        const found = editable(latest, card);
+        const keep = new Set((fields.documents || found.documents).map(d => d.file));
+        latest.trash.push(...found.documents.map(d => d.file).filter(f => !keep.has(f)));
+        Object.assign(found, fields, {updated_at: stamp()});
+        return {card: found};
+    });
+    await emptyTrash();
+    return result;
+}
+async function deleteCard(card) {
+    const result = await change(latest => {
+        latest.trash.push(...editable(latest, card).documents.map(d => d.file));
+        latest.cards = latest.cards.filter(c => c.id !== card.id);
+        return {};
+    });
+    await emptyTrash();
+    return result;
+}
+
+/* ---------- Documents ----------
+   Copies live in the attachments folder; a card keeps only their names. When a card or
+   document is deleted its file name goes in "trash" first, so a file that can't be deleted
+   yet (open in Word, say) is tried again at the next connection. Only names listed there
+   are ever deleted. */
+
+const documentFolder = create => folder.getDirectoryHandle(DOCUMENTS, {create});
+
+function storedName(name) {  // "report (1a2b3c4d).docx": unique, and safe on Windows.
+    const clean = name.replace(/[\\/:*?"<>|~\u0000-\u001f]/g, "_").trim();
+    const dot = clean.lastIndexOf("."), ending = dot > 0 ? clean.slice(dot).slice(0, 12).replace(/[. ]+$/, "") : "";
+    const start = (dot > 0 ? clean.slice(0, dot) : clean).replace(/^[. ]+/, "");
+    return `${[...start].slice(0, 60).join("").trim() || "document"} (${crypto.randomUUID().slice(0, 8)})${ending}`;
+}
+
+function tooLarge(files) {
+    const large = files.filter(f => f.size > LARGEST).map(f => f.name);
+    return large.length ? `Over the 25 MB limit, so not added: ${large.join(", ")}` : "";
+}
+
+async function copyIn(files, progress = () => {}) {
+    const copies = [];
+    for (const file of files) {
+        progress(`Copying ${file.name}...`);
+        const copy = {file: storedName(file.name), name: file.name, size: file.size};
+        copies.push(copy);
+        let out;
+        try {
+            const made = await (await documentFolder(true)).getFileHandle(copy.file, {create: true});
+            out = await made.createWritable();
+            await out.write(file);
+            await out.close();
+            if ((await made.getFile()).size !== file.size) throw new Error("incomplete copy");
+        } catch (error) {
+            await out?.abort().catch(() => {});
+            await discard(copies);
+            throw new Error(`Not saved. ${file.name} couldn't be copied (${error.name === "Error" ? error.message : error.name}).`);
+        }
+    }
+    return copies;
+}
+
+async function discard(copies) {  // Copies whose card was never saved.
+    for (const copy of copies) await documentFolder(false).then(d => d.removeEntry(copy.file)).catch(() => {});
+}
+
+// Copies files in, then saves the card. If the card can't be saved, the copies go away again.
+async function withCopies(files, progress, save) {
+    if (!files.length) return save([]);
+    await connected(true);
+    const copies = await copyIn(files, progress);
+    try {
+        progress("Saving...");
+        return await save(copies);
+    } catch (error) {
+        await discard(copies);
+        throw error;
+    }
+}
+
+async function emptyTrash() {
+    if (!data?.trash.length) return;
+    if (!folder) return say("Some deleted documents are still in the attachments folder. They'll be deleted when you connect the folder.");
+    try {
+        const used = new Set(data.cards.flatMap(c => c.documents.map(d => d.file)));
+        const place = await documentFolder(false).catch(error => { if (error.name !== "NotFoundError") throw error; });
+        const gone = new Set(), left = [];
+        for (const name of data.trash) {
+            try {
+                if (place && !used.has(name)) await place.removeEntry(name);
+                gone.add(name);
+            } catch (error) { error.name === "NotFoundError" ? gone.add(name) : left.push(name); }
+        }
+        if (gone.size) await change(latest => { latest.trash = latest.trash.filter(n => !gone.has(n)); return {}; });
+        if (left.length) say(`Couldn't delete ${left.join(", ")}. If it's open, close it. It will be tried again the next time you connect.`);
+    } catch (error) { say(`Some deleted documents may still be in the attachments folder. ${error.message}`); }
+}
+
+const VIEWABLE = /\.(pdf|png|jpe?g|gif|webp|bmp|txt)$/i;
+function documentLink(doc) {
+    const link = node("a", doc.name);
+    link.href = `${DOCUMENTS}/${encodeURIComponent(doc.file)}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.onclick = async event => {
+        event.stopPropagation();
+        if (!folder) return;  // View only: the browser opens the file itself.
+        event.preventDefault();
+        try {
+            const file = await (await (await documentFolder(false)).getFileHandle(doc.file)).getFile();
+            if (beside && VIEWABLE.test(doc.file)) return void window.open(link.href, "_blank", "noopener");
+            const save = node("a");
+            save.href = URL.createObjectURL(file);
+            save.download = doc.name;
+            save.click();
+            setTimeout(() => URL.revokeObjectURL(save.href), 60000);
+        } catch (error) {
+            const message = error.name === "NotFoundError" ? `${doc.name} isn't in the attachments folder. OneDrive may still be syncing it.`
+                : `${doc.name} couldn't be opened (${error.name}).`;
+            const status = link.closest("dialog")?.querySelector(".editor-status");
+            status ? status.textContent = message : say(message);
+        }
+    };
+    return link;
+}
+
+// Lets files be dropped on a card or the editor.
+function dropZone(target, receive) {
+    const files = event => [...event.dataTransfer?.types || []].includes("Files");
+    target.ondragover = event => { if (files(event)) { event.preventDefault(); target.classList.add("dropping"); } };
+    target.ondragleave = event => { if (!target.contains(event.relatedTarget)) target.classList.remove("dropping"); };
+    target.ondrop = event => {
+        if (!files(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.classList.remove("dropping");
+        receive([...event.dataTransfer.files]);
+    };
+}
+
+async function dropOnCard(card, files) {
+    if (!folder) return openEditor(card, files);  // Saving there asks for the folder.
+    const large = tooLarge(files), fit = files.filter(f => f.size <= LARGEST);
+    await attempt(async () => {
+        if (fit.length) await withCopies(fit, say, copies => editCard(card, {documents: [...card.documents, ...copies]}));
+        say(large);
+    });
+}
+
+function cleanTags(text) {
+    const tags = [...new Set(text.split(",").map(t => t.trim().replace(/^#+/, "").toLowerCase()).filter(Boolean))].sort();
+    if (tags.length > 20 || tags.some(t => t.length > 50)) throw new Error("Use up to 20 tags of 50 characters each.");
+    return tags;
+}
+
+/* ---------- Screen ---------- */
+
+let view = "all", selectedTag = "";
+const shown = {all: () => true, todo: c => c.todo, notes: c => !c.todo};
+
+function node(tag, text, className) {
+    const made = document.createElement(tag);
+    if (text !== undefined) made.textContent = text;
+    if (className) made.className = className;
+    return made;
+}
+function button(text, className, action) {
+    const made = node("button", text, className);
+    made.type = "button";
+    made.onclick = action;
+    return made;
+}
+const say = message => { el("notice").textContent = message; };
+const when = iso => new Date(iso).toLocaleString(undefined, {month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit"});
+const showDay = day => new Date(`${day}T00:00`).toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: "numeric"});
+const kilobytes = n => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
+
+function ask(message, yes, danger = false) {
+    return new Promise(resolve => {
+        const dialog = node("dialog", undefined, "ask");
+        const controls = node("div", undefined, "controls");
+        const cancel = button("Cancel", "", () => dialog.close("no"));
+        controls.append(cancel, button(yes, danger ? "sure" : "", () => dialog.close("yes")));
+        dialog.append(node("p", message), controls);
+        dialog.addEventListener("close", () => { dialog.remove(); resolve(dialog.returnValue === "yes"); }, {once: true});
+        document.body.append(dialog);
+        dialog.showModal();
+        cancel.focus();
+    });
+}
+
+function confirmDelete(card) {
+    const names = card.documents.map(d => d.name), n = names.length;
+    const listed = names.slice(0, 5).join(", ") + (n > 5 ? ` and ${n - 5} more` : "");
+    const also = n ? ` This also deletes ${n} attached ${n === 1 ? "document" : "documents"}: ${listed}.` : "";
+    return ask(`${card.todo ? "Finish and delete" : "Delete"} "${card.title}"?${also} It can't be brought back.`, "Delete", true);
+}
+
+function renderFile() {
+    const bar = el("file-bar"), message = bar.querySelector("p");
+    bar.querySelectorAll("button").forEach(b => b.remove());
+    bar.hidden = Boolean(handle);
+    const add = (text, action, primary) => bar.append(button(text, primary ? "primary" : "", () => attempt(action)));
+    if (!canSave) {
+        message.textContent = "This browser can't save to a local file. Open this page in Microsoft Edge or Chrome on a computer.";
+    } else if (data) {
+        message.textContent = remembered ? "View only until you reconnect."
+            : "Found your data file. To make changes, connect the folder this page is in, once on this computer.";
+        if (remembered) add("Click to reconnect", reconnect, true);
+        add(remembered ? "Choose the folder again" : "Connect folder", pickFolder, !remembered);
+        add("Data file only (no documents)", pickFile);
+    } else {
+        message.textContent = `There's no readable ${FILE_NAME} in the same folder as this page. Connect the folder to find it or start a new one.`;
+        if (remembered) add("Click to reconnect", reconnect, true);
+        add("Connect folder", pickFolder, !remembered);
+        add("Find my data file", pickFile);
+        add("Create a new data file", createFile);
+    }
+    el("file-line").hidden = !handle;
+    el("add-folder").hidden = Boolean(folder);
+    if (handle) {
+        const documents = data.cards.flatMap(c => c.documents), n = documents.length;
+        el("file-line").querySelector("span").textContent = `Saving to ${handle.name}, ${kilobytes(size)}.` +
+            (n ? ` ${n} attached ${n === 1 ? "document" : "documents"}, ${kilobytes(documents.reduce((t, d) => t + d.size, 0))}.` : "");
+    }
+}
+
+function renderDue() {
+    const today = dayText(new Date());
+    const due = (data?.cards || []).filter(c => c.todo && c.due_at && c.due_at <= today);
+    const late = due.filter(c => c.due_at < today).length;
+    const parts = [late && `${late} overdue`, due.length - late && `${due.length - late} due today`].filter(Boolean);
+    el("due-line").hidden = !parts.length;
+    el("due-line").textContent = parts.join(", ");
+}
+
+function renderCard(card) {
+    const article = node("article", undefined, card.todo ? "card todo" : "card");
+    const act = (control, work) => async event => {
+        event.stopPropagation();
+        control.disabled = true;
+        await attempt(work);
+    };
+    const top = node("div", undefined, "card-top");
+    const pin = button("", card.pinned ? "pin pinned" : "pin");
+    pin.title = card.pinned ? "Unpin" : "Pin";
+    pin.setAttribute("aria-label", pin.title);
+    pin.setAttribute("aria-pressed", card.pinned);
+    pin.onclick = act(pin, () => editCard(card, {pinned: !card.pinned}));
+    top.append(node("span", when(card.created_at), "date"), pin);
+    article.append(top);
+
+    if (card.tags.length) {
+        const tags = node("div", undefined, "tags");
+        tags.append(...card.tags.map(tag => button(`#${tag}`, "", event => {
+            event.stopPropagation();
+            selectedTag = tag;
+            render();
+        })));
+        article.append(tags);
+    }
+    article.append(node("h3", card.title));
+    if (card.body.trim() && card.body.trim() !== card.title) article.append(node("p", card.body, "note"));
+    if (card.documents.length) {
+        const list = node("div", undefined, "docs");
+        list.append(...card.documents.map(documentLink));
+        article.append(list);
+    }
+    if (card.todo) {
+        const late = card.due_at && card.due_at < dayText(new Date());
+        article.append(node("p", card.due_at ? (late ? "Overdue: " : "Due: ") + showDay(card.due_at) : "To do", late ? "meta late" : "meta"));
+        const done = button("Done", "done");
+        done.onclick = act(done, async () => await confirmDelete(card) && deleteCard(card));
+        article.append(done);
+    }
+    dropZone(article, files => dropOnCard(card, files));
+    article.tabIndex = 0;
+    article.onclick = () => openEditor(card);
+    article.onkeydown = event => {
+        if (event.target === article && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openEditor(card);
+        }
+    };
+    return article;
+}
+
+function render() {
+    renderFile();
+    renderDue();
+    el("board").hidden = !data;
+    if (!data) return;
+    const available = data.cards.filter(shown[view]).sort((a, b) => a.created_at < b.created_at ? 1 : -1);
+    const tags = [...new Set(available.flatMap(c => c.tags))].sort();
+    if (!tags.includes(selectedTag)) selectedTag = "";
+    el("tag-filters").replaceChildren(...(tags.length ? ["", ...tags] : []).map(tag =>
+        button(tag ? `#${tag}` : "All tags", tag === selectedTag ? "selected" : "", () => { selectedTag = tag; render(); })));
+    const search = el("card-search").value.trim().toLowerCase();
+    const visible = available.filter(c => (!selectedTag || c.tags.includes(selectedTag)) &&
+        [c.title, c.body, ...c.tags, ...c.documents.map(d => d.name)].join(" ").toLowerCase().includes(search));
+    el("pinned-wall").replaceChildren(...visible.filter(c => c.pinned).map(renderCard));
+    el("regular-wall").replaceChildren(...visible.filter(c => !c.pinned).map(renderCard));
+    for (const name of Object.keys(shown)) el(`view-${name}`).classList.toggle("selected", view === name);
+    el("status").textContent = visible.length ? `${visible.length} ${visible.length === 1 ? "card" : "cards"}`
+        : search || selectedTag ? "No matching cards." : {all: "Nothing on your mind yet.", todo: "Nothing to do.", notes: "No notes yet."}[view];
+}
+
+function openEditor(card = null, dropped = []) {
+    if (document.querySelector("dialog")) return;
+    const dialog = node("dialog", undefined, "editor");
+    const form = node("form");
+    const field = (label, tag, type, value = "") => {
+        const wrapper = node("label", undefined, "field"), control = node(tag);
+        if (type) control.type = type;
+        control.value = value;
+        wrapper.append(node("span", label), control);
+        form.append(wrapper);
+        return control;
+    };
+    const title = field("Title", "input", "text", card?.title);
+    title.maxLength = 300;
+    title.required = true;
+    const body = field("Note", "textarea", "", card?.body);
+    body.rows = 7;
+    body.maxLength = 50000;
+
+    const todo = node("input"), check = node("label", undefined, "check");
+    todo.type = "checkbox";
+    todo.checked = card ? card.todo : view === "todo";
+    check.append(todo, "To do");
+    form.append(check);
+
+    const dueDate = field("Due date", "input", "date", card?.due_at || "");
+    const showDue = () => { dueDate.parentElement.hidden = !todo.checked; };
+    todo.onchange = showDue;
+    showDue();
+    const tags = field("Tags", "input", "text", card?.tags.join(", "));
+    tags.placeholder = "staff, ideas, leadership";
+
+    // Documents are copied and deleted when the card is saved, so Cancel undoes both.
+    const status = node("p", "", "editor-status");
+    status.setAttribute("role", "status");
+    let busy = false, kept = [...card?.documents || []], added = [];
+    const documents = node("div", undefined, "field"), rows = node("div", undefined, "field"), picker = node("input");
+    picker.type = "file";
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.onchange = () => { addFiles([...picker.files]); picker.value = ""; };
+    function showDocuments() {
+        const row = (label, name, remove) => {
+            const line = node("div", undefined, "doc-row");
+            const control = button("Remove", "", () => { remove(); showDocuments(); });
+            control.setAttribute("aria-label", `Remove ${name}`);
+            line.append(label, control);
+            return line;
+        };
+        rows.hidden = !kept.length && !added.length;
+        rows.replaceChildren(
+            ...kept.map(doc => row(documentLink(doc), doc.name, () => { kept = kept.filter(d => d !== doc); })),
+            ...added.map(file => row(node("span", file.name), file.name, () => { added = added.filter(f => f !== file); })));
+    }
+    function addFiles(files) {
+        if (busy) return;
+        status.textContent = tooLarge(files);
+        const fit = files.filter(f => f.size <= LARGEST);
+        added.push(...fit);
+        if (fit.length && !title.value.trim()) title.value = fit[0].name.replace(/\.[^.]+$/, "").slice(0, 300);
+        showDocuments();
+    }
+    const add = button("Add document", "", () => picker.click());
+    add.style.justifySelf = "start";
+    documents.append(node("span", "Documents (25 MB each)"), rows, add, picker);
+    form.append(documents);
+    dropZone(dialog, addFiles);
+    showDocuments();
+
+    const state = () => JSON.stringify([kept.map(d => d.file), added.length, title.value, body.value, todo.checked, dueDate.value, tags.value]);
+    const before = state();
+    dialog.changed = () => state() !== before;
+
+    if (dropped.length) addFiles(dropped);
+
+    async function run(message, work) {
+        if (busy) return;
+        busy = true;
+        say("");
+        status.textContent = message;
+        for (const control of form.elements) control.disabled = true;
+        try {
+            if (await work() === false) status.textContent = "";
+            else dialog.close();
+            render();
+        } catch (error) { status.textContent = error.message; }
+        finally {
+            busy = false;
+            for (const control of form.elements) control.disabled = false;
+        }
+    }
+
+    form.onsubmit = event => {
+        event.preventDefault();
+        if (card && !dialog.changed()) return dialog.close();
+        run("Saving...", async () => {
+            const fields = {title: title.value.trim(), body: body.value, todo: todo.checked, tags: cleanTags(tags.value),
+                due_at: (todo.checked && dueDate.value) || null};
+            if (!fields.title) throw new Error("A title is required.");
+            return withCopies(added, text => { status.textContent = text; }, async copies => {
+                fields.documents = [...kept, ...copies];
+                if (card) return editCard(card, fields);
+                const result = await addCard(fields);
+                if (!result.created) throw new Error("You already have an identical card.");
+                return result;
+            });
+        });
+    };
+
+    const controls = node("div", undefined, "controls"), save = node("button", "Save", "primary");
+    save.type = "submit";
+    controls.append(save, button("Cancel", "", () => dialog.close()));
+    if (card) {
+        controls.append(button("Delete", "danger", () =>
+            run("", async () => await confirmDelete(card) ? deleteCard(card) : false)));
+    }
+    form.append(controls, status);
+    dialog.append(form);
+
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+    let pressedOutside = false;
+    dialog.onpointerdown = event => { pressedOutside = event.target === dialog && outside(event); };
+    dialog.onclick = event => {  // Clicking away saves, like the original.
+        if (busy || !pressedOutside || event.target !== dialog || !outside(event)) return;
+        dialog.changed() ? form.requestSubmit() : dialog.close();
+    };
+    function outside(event) {
+        const box = dialog.getBoundingClientRect();
+        return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    }
+    document.body.append(dialog);
+    dialog.showModal();
+    title.focus();
+}
+
+/* ---------- Start ---------- */
+
+for (const name of Object.keys(shown)) el(`view-${name}`).onclick = () => { view = name; selectedTag = ""; render(); };
+el("card-search").oninput = render;
+el("new-card").onclick = () => openEditor();
+el("other-file").onclick = el("add-folder").onclick = () => attempt(pickFolder);
+// A file dropped beside a card would otherwise replace this page.
+dropZone(document.body, () => say("To attach a file, drop it on a card, or press + and drop it there."));
+
+// A to-do is due on a day. A time that was typed stays in its title: "Call Sam at 3:00 PM".
+function quickCard(text) {
+    const {time, ...fields} = QuickEntry.parse(text);
+    if (time) fields.title += ` at ${time}`;
+    fields.due_at = dueDay(fields.due_at);
+    return fields;
+}
+
+el("quick-add").onsubmit = async event => {
+    event.preventDefault();
+    const field = event.target.elements.text, submit = event.target.querySelector("button");
+    if (!field.value.trim() || submit.disabled) return;
+    submit.disabled = true;
+    try {
+        const {created, card} = await addCard(quickCard(field.value));
+        el("quick-hint").textContent = created
+            ? `Saved as a ${card.todo ? "to-do" : "note"}: ${card.title}${card.due_at ? ", due " + showDay(card.due_at) : ""}`
+            : `You already have that card: ${card.title}`;
+        field.value = "";
+        if (!shown[view](card)) view = "all";
+        render();
+    } catch (error) { el("quick-hint").textContent = error.message; }
+    finally {
+        submit.disabled = false;
+        field.focus();
+    }
+};
+
+// Picks up changes OneDrive brought in from another computer.
+async function refresh() {
+    if (document.hidden || document.querySelector("dialog")) return;
+    try {
+        if (handle) {
+            await queue;
+            const read = await readFrom(handle);
+            data = read.data;
+            size = read.size;
+        } else {
+            const neighbor = await loadNeighbor();
+            if (handle) return;
+            if (neighbor.data) data = neighbor.data;
+        }
+        if (!document.querySelector("dialog")) render();
+    } catch (error) { say(error.message); }
+}
+window.addEventListener("focus", refresh);
+document.addEventListener("visibilitychange", refresh);
+window.addEventListener("beforeunload", event => {
+    if (document.querySelector("dialog.editor")?.changed()) event.preventDefault();
+});
+setInterval(renderDue, 60000);
+
+(async () => {
+    const [neighbor, file] = await Promise.all([loadNeighbor(), canSave ? recall() : null]);
+    data = neighbor.data || null;
+    remembered = file || null;
+    if (neighbor.error) say(neighbor.error);
+    render();
+    // Edge may still allow saving from last time; then there is nothing to click.
+    if (file && await file.queryPermission({mode: "readwrite"}).catch(() => "") === "granted") await attempt(reconnect);
+})();
+</script>
+</body>
+</html>
