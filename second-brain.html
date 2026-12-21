@@ -67,12 +67,15 @@ input:not([type="checkbox"]), textarea {
 .card-wall { columns: 215px; column-gap: 12px; }
 .card {
     --card-color: #4f8fdb; display: inline-block; width: 100%; break-inside: avoid; cursor: pointer;
-    background: var(--panel); border: 1px solid var(--card-color); border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--edge, var(--card-color)); border-radius: 10px;
     padding: 13px; margin-bottom: 12px; font-size: 13px; overflow-wrap: anywhere;
 }
 .card.todo { --card-color: #9aa933; }
 .card.thought { --card-color: #a371f7; }
 .card.long-game { --card-color: #858585; }
+/* Darker outlines for blue and purple; their tags keep the lighter shade so they stay readable. */
+.card:not(.todo, .thought, .long-game) { --edge: #3b75bd; }
+.card.thought { --edge: #8a5cd6; }
 .card:hover { background: var(--hover); }
 .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .meta { color: var(--muted); font-size: 11px; }
@@ -95,6 +98,9 @@ input:not([type="checkbox"]), textarea {
 .doc-row button { flex: none; white-space: nowrap; font-size: 12px; padding: 4px 9px; }
 .card.dropping, .editor.dropping { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #status, #file-line { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+#count-line { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+#count-line #status { margin: 0; }
+#shuffle { font-size: 12px; padding: 3px 10px; color: var(--muted); }
 
 dialog {
     background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
@@ -129,7 +135,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
     --line: #cbd3db; --text: #1f2328; --muted: #57606a; --accent: #0860ca; --cobalt: #0860ca;
     --warning: #855300; --danger: #b92525; --good: #1a7034;
 }
-.light .card { --card-color: #0860ca; }
+.light .card { --card-color: #0860ca; --edge: initial; }
 .light .card.todo { --card-color: #646d12; }
 .light .card.thought { --card-color: #8250df; }
 .light .card.long-game { --card-color: #59626c; }
@@ -158,7 +164,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
 .ascii button:is(.primary, [type="submit"]) { background: #000; border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .ascii button:is(.primary, [type="submit"]):hover:not(:disabled) { background: var(--accent); color: #000; }
 /* Cards: the date sits in the top border. */
-.ascii .card { --card-color: var(--line); position: relative; margin: 0 0 12px; }
+.ascii .card { --edge: initial; --card-color: var(--line); position: relative; margin: 0 0 12px; }
 .ascii .card.todo { --card-color: var(--warning); }
 .ascii .card.thought { --card-color: #a66ee8; }
 .ascii .card.long-game { --card-color: #6b6b6b; }
@@ -209,12 +215,17 @@ setTheme(theme);
             <button id="view-all" type="button">All</button>
             <button id="view-todo" type="button">To do</button>
             <button id="view-notes" type="button">Notes</button>
+            <button id="view-thought" type="button">Thought</button>
+            <button id="view-long" type="button">Long game</button>
             <div id="tag-filters"></div>
             <input id="card-search" type="search" placeholder="Search cards" aria-label="Search cards">
         </div>
         <div id="pinned-wall" class="card-wall"></div>
         <div id="regular-wall" class="card-wall"></div>
-        <p id="status" role="status"></p>
+        <div id="count-line">
+            <button id="shuffle" type="button" title="Show these cards in a random order">Shuffle</button>
+            <p id="status" role="status"></p>
+        </div>
     </div>
     <p id="file-line" hidden><span></span> <button id="add-folder" class="link" type="button">Connect the folder to add documents</button>
         <button id="other-file" class="link" type="button">Use a different folder</button></p>
@@ -813,8 +824,15 @@ function cleanTags(text) {
 
 /* ---------- Screen ---------- */
 
-let view = "all", selectedTag = "";
-const shown = {all: () => true, todo: c => c.todo, notes: c => !c.todo};
+// Filters toggle on and off, and several can be on. A card shows if it matches any selected
+// kind and any selected tag. None selected means all.
+const kinds = {todo: c => c.todo, notes: c => !c.todo, thought: c => c.thought, long: c => c.long_game};
+const views = new Set(), selectedTags = new Set();
+const inView = c => !views.size || [...views].some(name => kinds[name](c));
+const tagged = c => !selectedTags.size || c.tags.some(t => selectedTags.has(t));
+const toggle = (set, item) => set.has(item) ? set.delete(item) : set.add(item);
+// A random place for each card, kept until Shuffle is pressed again or the kinds shown change.
+let shuffled = null;
 
 function node(tag, text, className) {
     const made = document.createElement(tag);
@@ -911,7 +929,7 @@ function renderCard(card) {
         const tags = node("div", undefined, "tags");
         tags.append(...card.tags.map(tag => button(`#${tag}`, "", event => {
             event.stopPropagation();
-            selectedTag = tag;
+            toggle(selectedTags, tag);
             render();
         })));
         article.append(tags);
@@ -941,19 +959,35 @@ function render() {
     renderDue();
     el("board").hidden = !data;
     if (!data) return;
-    const available = data.cards.filter(shown[view]).sort((a, b) => a.created_at < b.created_at ? 1 : -1);
+    const available = data.cards.filter(inView).sort((a, b) => a.created_at < b.created_at ? 1 : -1);
+    // A card added since the shuffle goes first.
+    if (shuffled) available.sort((a, b) => (shuffled.get(a.id) ?? -1) - (shuffled.get(b.id) ?? -1));
     const tags = [...new Set(available.flatMap(c => c.tags))].sort();
-    if (!tags.includes(selectedTag)) selectedTag = "";
-    el("tag-filters").replaceChildren(...(tags.length ? ["", ...tags] : []).map(tag =>
-        button(tag ? `#${tag}` : "All tags", tag === selectedTag ? "selected" : "", () => { selectedTag = tag; render(); })));
+    for (const tag of selectedTags) if (!tags.includes(tag)) selectedTags.delete(tag);
+    el("tag-filters").replaceChildren(...(tags.length ? ["", ...tags] : []).map(tag => {
+        const on = tag ? selectedTags.has(tag) : !selectedTags.size;
+        const control = button(tag ? `#${tag}` : "All tags", on ? "selected" : "", () => {
+            if (tag) toggle(selectedTags, tag);
+            else selectedTags.clear();
+            render();
+        });
+        control.setAttribute("aria-pressed", on);
+        return control;
+    }));
     const search = el("card-search").value.trim().toLowerCase();
-    const visible = available.filter(c => (!selectedTag || c.tags.includes(selectedTag)) &&
+    const visible = available.filter(c => tagged(c) &&
         [c.title, c.body, ...c.tags, ...c.documents.map(d => d.name)].join(" ").toLowerCase().includes(search));
     el("pinned-wall").replaceChildren(...visible.filter(c => c.pinned).map(renderCard));
     el("regular-wall").replaceChildren(...visible.filter(c => !c.pinned).map(renderCard));
-    for (const name of Object.keys(shown)) el(`view-${name}`).classList.toggle("selected", view === name);
+    for (const name of ["all", ...Object.keys(kinds)]) {
+        const on = name === "all" ? !views.size : views.has(name);
+        el(`view-${name}`).classList.toggle("selected", on);
+        el(`view-${name}`).setAttribute("aria-pressed", on);
+    }
+    const only = views.size === 1 ? [...views][0] : views.size ? "some" : "all";
     el("status").textContent = visible.length ? `${visible.length} ${visible.length === 1 ? "card" : "cards"}`
-        : search || selectedTag ? "No matching cards." : {all: "Nothing on your mind yet.", todo: "Nothing to do.", notes: "No notes yet."}[view];
+        : search || selectedTags.size || only === "some" ? "No matching cards."
+        : {all: "Nothing on your mind yet.", todo: "Nothing to do.", notes: "No notes yet.", thought: "No thoughts yet.", long: "Nothing for the long game yet."}[only];
 }
 
 function openEditor(card = null, dropped = []) {
@@ -984,8 +1018,10 @@ function openEditor(card = null, dropped = []) {
         checks.append(wrapper);
         return control;
     };
-    const todo = box("To do", card ? card.todo : view === "todo");
-    const thought = box("Thought", Boolean(card?.thought)), longGame = box("Long game", Boolean(card?.long_game));
+    // A new card starts with the boxes of the filters that are on.
+    const todo = box("To do", card ? card.todo : views.has("todo") && !views.has("notes"));
+    const thought = box("Thought", card ? card.thought : views.has("thought") && !views.has("long"));
+    const longGame = box("Long game", card ? card.long_game : views.has("long") && !views.has("thought"));
     // A card is one or the other: purple or gray.
     thought.onchange = () => { if (thought.checked) longGame.checked = false; };
     longGame.onchange = () => { if (longGame.checked) thought.checked = false; };
@@ -1112,7 +1148,12 @@ el("theme").onclick = () => {
     try { localStorage.setItem("manao-theme", theme); } catch { /* Lasts for this page only. */ }
 };
 
-for (const name of Object.keys(shown)) el(`view-${name}`).onclick = () => { view = name; selectedTag = ""; render(); };
+el("view-all").onclick = () => { views.clear(); shuffled = null; render(); };
+for (const name of Object.keys(kinds)) el(`view-${name}`).onclick = () => { toggle(views, name); shuffled = null; render(); };
+el("shuffle").onclick = () => {
+    shuffled = new Map(data.cards.map(c => [c.id, Math.random()]));
+    render();
+};
 el("card-search").oninput = render;
 el("new-card").onclick = () => openEditor();
 el("other-file").onclick = el("add-folder").onclick = () => attempt(pickFolder);
@@ -1146,7 +1187,9 @@ el("quick-add").onsubmit = async event => {
         if (!unsaved.length) tell(created
             ? `Saved as a ${card.todo ? "to-do" : "note"}: ${card.title}${card.due_at ? ", due " + showDay(card.due_at) : ""}`
             : `You already have that card: ${card.title}`, created ? "ok" : "warn");
-        if (!shown[view](card)) view = "all";
+        // Make sure the new card is on screen.
+        if (!inView(card)) views.clear();
+        if (!tagged(card)) selectedTags.clear();
         render();
     } catch (error) {
         if (field.value) unsaved.push(text);
