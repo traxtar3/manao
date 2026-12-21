@@ -8,7 +8,7 @@ There is nothing to install, no server and no account. The page makes no interne
 
 ## What it does
 
-- Notes and to-dos, with tags, pins, due dates and search
+- Notes and to-dos, with tags, pins, due dates and search; mark a card Thought (purple) or Long game (gray)
 - Quick add that understands what you type: `Send the report Friday #staff` becomes a to-do due Friday, tagged staff
 - Documents attached to cards, up to 25 MB each
 - Three themes: dark, light and ASCII, which is modeled on 1990s text-mode dashboards

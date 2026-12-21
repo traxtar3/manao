@@ -66,11 +66,13 @@ input:not([type="checkbox"]), textarea {
 
 .card-wall { columns: 215px; column-gap: 12px; }
 .card {
-    --card-color: #858585; display: inline-block; width: 100%; break-inside: avoid; cursor: pointer;
+    --card-color: #4f8fdb; display: inline-block; width: 100%; break-inside: avoid; cursor: pointer;
     background: var(--panel); border: 1px solid var(--card-color); border-radius: 10px;
     padding: 13px; margin-bottom: 12px; font-size: 13px; overflow-wrap: anywhere;
 }
 .card.todo { --card-color: #9aa933; }
+.card.thought { --card-color: #a371f7; }
+.card.long-game { --card-color: #858585; }
 .card:hover { background: var(--hover); }
 .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .meta { color: var(--muted); font-size: 11px; }
@@ -106,6 +108,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
 .field :is(input, textarea) { width: 100%; }
 .field textarea { resize: vertical; }
 .check { display: flex; align-items: center; gap: 8px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .controls .danger { margin-left: auto; }
 .editor-status { font-size: 12px; color: var(--warning); margin: 0; }
@@ -126,8 +129,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
     --line: #cbd3db; --text: #1f2328; --muted: #57606a; --accent: #0860ca; --cobalt: #0860ca;
     --warning: #855300; --danger: #b92525; --good: #1a7034;
 }
-.light .card { --card-color: #59626c; }
+.light .card { --card-color: #0860ca; }
 .light .card.todo { --card-color: #646d12; }
+.light .card.thought { --card-color: #8250df; }
+.light .card.long-game { --card-color: #59626c; }
 
 /* Ascii: modeled on 1990s text-mode dashboards. One text size, black
    screen, thin square boxes with the date set into the border. Printing is unchanged. */
@@ -155,6 +160,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: blur(3px); }
 /* Cards: the date sits in the top border. */
 .ascii .card { --card-color: var(--line); position: relative; margin: 0 0 12px; }
 .ascii .card.todo { --card-color: var(--warning); }
+.ascii .card.thought { --card-color: #a66ee8; }
+.ascii .card.long-game { --card-color: #6b6b6b; }
 .ascii .tags button { padding: 0; color: var(--info); text-transform: none; }
 .ascii .pin.pinned { background: var(--warning); }
 .ascii .editor { border-color: var(--info); }
@@ -413,11 +420,11 @@ function checked(raw) {
     if (raw?.app !== "second-brain" || typeof raw.id !== "string" || !Array.isArray(raw.cards)) {
         throw new Error("That isn't a Manaʻo data file.");
     }
-    if (raw.version > 2) throw new Error("That data file was made by a newer version of this page.");
+    if (raw.version > 3) throw new Error("That data file was made by a newer version of this page.");
     const cards = raw.cards.map(c => {
         if (typeof c?.id !== "string" || typeof c.title !== "string") throw new Error("The data file has a damaged card. Nothing was changed.");
         return {
-            id: c.id, title: c.title, body: String(c.body ?? ""), todo: Boolean(c.todo), pinned: Boolean(c.pinned),
+            id: c.id, title: c.title, body: String(c.body ?? ""), todo: Boolean(c.todo), thought: Boolean(c.thought), long_game: Boolean(c.long_game), pinned: Boolean(c.pinned),
             tags: Array.isArray(c.tags) ? c.tags.map(String) : [], due_at: dueDay(c.due_at),
             documents: (Array.isArray(c.documents) ? c.documents : []).filter(d => safeName(d?.file))
                 .map(d => ({file: d.file, name: String(d.name || d.file), size: Number(d.size) || 0})),
@@ -438,8 +445,9 @@ function decode(text) {
 
 function encode(d) {  // One card per line, so it stays readable.
     const {cards, ...head} = d;
-    // Version 2 stops the page from before documents from opening the file and dropping them.
-    head.version = d.trash.length || cards.some(c => c.documents.length) ? 2 : 1;
+    // A page from before a feature refuses a newer version, so it can't open the file and drop it:
+    // version 2 for documents, 3 for Thought and Long game.
+    head.version = cards.some(c => c.thought || c.long_game) ? 3 : d.trash.length || cards.some(c => c.documents.length) ? 2 : 1;
     const lines = cards.map(c => JSON.stringify(c)).join(",\n");
     return `secondBrainData(${JSON.stringify(head).slice(0, -1)},"cards":[\n${lines}\n]})\n`;
 }
@@ -884,7 +892,7 @@ function renderDue() {
 }
 
 function renderCard(card) {
-    const article = node("article", undefined, card.todo ? "card todo" : "card");
+    const article = node("article", undefined, ["card", card.todo && "todo", card.thought && "thought", card.long_game && "long-game"].filter(Boolean).join(" "));
     const act = (control, work) => async event => {
         event.stopPropagation();
         control.disabled = true;
@@ -967,11 +975,21 @@ function openEditor(card = null, dropped = []) {
     body.rows = 7;
     body.maxLength = 50000;
 
-    const todo = node("input"), check = node("label", undefined, "check");
-    todo.type = "checkbox";
-    todo.checked = card ? card.todo : view === "todo";
-    check.append(todo, "To do");
-    form.append(check);
+    const checks = node("div", undefined, "checks");
+    const box = (label, on) => {
+        const wrapper = node("label", undefined, "check"), control = node("input");
+        control.type = "checkbox";
+        control.checked = on;
+        wrapper.append(control, label);
+        checks.append(wrapper);
+        return control;
+    };
+    const todo = box("To do", card ? card.todo : view === "todo");
+    const thought = box("Thought", Boolean(card?.thought)), longGame = box("Long game", Boolean(card?.long_game));
+    // A card is one or the other: purple or gray.
+    thought.onchange = () => { if (thought.checked) longGame.checked = false; };
+    longGame.onchange = () => { if (longGame.checked) thought.checked = false; };
+    form.append(checks);
 
     const dueDate = field("Due date", "input", "date", card?.due_at || "");
     const showDue = () => { dueDate.parentElement.hidden = !todo.checked; };
@@ -1017,7 +1035,7 @@ function openEditor(card = null, dropped = []) {
     dropZone(dialog, addFiles);
     showDocuments();
 
-    const state = () => JSON.stringify([kept.map(d => d.file), added.length, title.value, body.value, todo.checked, dueDate.value, tags.value]);
+    const state = () => JSON.stringify([kept.map(d => d.file), added.length, title.value, body.value, todo.checked, thought.checked, longGame.checked, dueDate.value, tags.value]);
     const before = state();
     dialog.changed = () => state() !== before;
 
@@ -1044,7 +1062,7 @@ function openEditor(card = null, dropped = []) {
         event.preventDefault();
         if (card && !dialog.changed()) return dialog.close();
         run("Saving...", async () => {
-            const fields = {title: title.value.trim(), body: body.value, todo: todo.checked, tags: cleanTags(tags.value),
+            const fields = {title: title.value.trim(), body: body.value, todo: todo.checked, thought: thought.checked, long_game: longGame.checked, tags: cleanTags(tags.value),
                 due_at: (todo.checked && dueDate.value) || null};
             if (!fields.title) throw new Error("A title is required.");
             return withCopies(added, text => { status.textContent = text; }, async copies => {
